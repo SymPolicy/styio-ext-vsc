@@ -2,78 +2,114 @@ import * as vscode from 'vscode';
 import { createStyioLanguageClient, StyioClientHandle } from './lsp/client';
 import { resolveStyioServer, serverNotFoundMessage } from './lsp/serverResolver';
 
-const clients = new Map<string, StyioClientHandle>();
+class FolderClient {
+  private handle?: StyioClientHandle;
+  private pending: Promise<void> = Promise.resolve();
+
+  constructor(private folder: vscode.WorkspaceFolder) {}
+
+  enqueue(operation: () => Promise<void>): Promise<void> {
+    const result = this.pending.then(operation);
+    this.pending = result.catch(() => {});
+    return result;
+  }
+
+  async start(folder = this.folder): Promise<void> {
+    this.folder = folder;
+    if (this.handle) {
+      return;
+    }
+    if (!vscode.workspace.isTrusted) {
+      outputChannel.appendLine(
+        `Styio language server requires workspace trust for ${folder.name}.`
+      );
+      return;
+    }
+    if (
+      !vscode.workspace.getConfiguration('styio', folder.uri).get<boolean>('server.enabled', true)
+    ) {
+      outputChannel.appendLine(`Styio language server disabled for ${folder.name}.`);
+      return;
+    }
+    const server = await resolveStyioServer(folder);
+    if (!server) {
+      outputChannel.appendLine(serverNotFoundMessage());
+      void vscode.window
+        .showErrorMessage(serverNotFoundMessage(), 'Select Server')
+        .then((choice) => {
+          if (choice === 'Select Server') {
+            return selectLanguageServer();
+          }
+        });
+      return;
+    }
+    const handle = createStyioLanguageClient(folder, server, outputChannel, folder.index === 0);
+    try {
+      await handle.client.start();
+    } catch (error) {
+      handle.watcher.dispose();
+      throw error;
+    }
+    this.handle = handle;
+    await this.refreshTrace(false);
+  }
+
+  async stop(): Promise<void> {
+    const handle = this.handle;
+    if (handle) {
+      try {
+        await handle.client.stop();
+      } finally {
+        handle.watcher.dispose();
+        this.handle = undefined;
+      }
+      outputChannel.appendLine(`Styio language server stopped for ${this.folder.name}.`);
+    }
+  }
+
+  restart(): Promise<void> {
+    return this.enqueue(async () => {
+      await this.stop();
+      await this.start();
+    });
+  }
+
+  async refreshTrace(force: boolean): Promise<void> {
+    await this.handle?.refreshTrace(force);
+  }
+}
+
+const clients = new Map<string, FolderClient>();
 let outputChannel: vscode.LogOutputChannel;
 
-function folderKey(folder: vscode.WorkspaceFolder): string {
-  return folder.uri.toString();
+function addFolder(folder: vscode.WorkspaceFolder): Promise<void> {
+  const key = folder.uri.toString();
+  const owner = clients.get(key) ?? new FolderClient(folder);
+  clients.set(key, owner);
+  return owner.enqueue(() => owner.start(folder));
 }
 
-function serverEnabled(folder?: vscode.WorkspaceFolder): boolean {
-  return vscode.workspace
-    .getConfiguration('styio', folder?.uri)
-    .get<boolean>('server.enabled', true);
-}
-
-async function startClientForFolder(
-  folder: vscode.WorkspaceFolder,
-  includeUntitled: boolean
-): Promise<void> {
-  if (!serverEnabled(folder)) {
-    outputChannel.appendLine(`Styio language server disabled for ${folder.name}.`);
-    return;
+function removeFolder(folder: vscode.WorkspaceFolder): Promise<void> {
+  const key = folder.uri.toString();
+  const owner = clients.get(key);
+  if (!owner) {
+    return Promise.resolve();
   }
-
-  const key = folderKey(folder);
-  if (clients.has(key)) {
-    return;
-  }
-
-  const server = await resolveStyioServer(folder);
-  if (!server) {
-    outputChannel.appendLine(serverNotFoundMessage());
-    void vscode.window
-      .showErrorMessage(serverNotFoundMessage(), 'Select Server')
-      .then(async (choice) => {
-        if (choice === 'Select Server') {
-          await selectLanguageServer();
-        }
-      });
-    return;
-  }
-
-  const handle = createStyioLanguageClient(folder, server, outputChannel, includeUntitled);
-  clients.set(key, handle);
-  await handle.client.start();
-}
-
-async function stopClientForFolder(folder: vscode.WorkspaceFolder): Promise<void> {
-  const key = folderKey(folder);
-  const handle = clients.get(key);
-  if (!handle) {
-    return;
-  }
-
-  clients.delete(key);
-  await handle.client.stop();
-  outputChannel.appendLine(`Styio language server stopped for ${folder.name}.`);
-}
-
-async function startAllClients(): Promise<void> {
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  await Promise.all(folders.map((folder, index) => startClientForFolder(folder, index === 0)));
-}
-
-async function stopAllClients(): Promise<void> {
-  const handles = Array.from(clients.values());
-  clients.clear();
-  await Promise.all(handles.map((handle) => handle.client.stop()));
+  return owner
+    .enqueue(() => owner.stop())
+    .finally(() => {
+      if (!vscode.workspace.workspaceFolders?.some((current) => current.uri.toString() === key)) {
+        clients.delete(key);
+      }
+    });
 }
 
 async function restartLanguageServer(): Promise<void> {
-  outputChannel.appendLine('Restarting Styio language server clients.');
-  await stopAllClients();
-  await startAllClients();
+  await Promise.all(
+    (vscode.workspace.workspaceFolders ?? []).map((folder) =>
+      clients.get(folder.uri.toString())?.restart()
+    )
+  );
 }
 
 async function selectLanguageServer(): Promise<void> {
@@ -83,51 +119,58 @@ async function selectLanguageServer(): Promise<void> {
     canSelectMany: false,
     title: 'Select styio_lspd'
   });
-
   const selected = selection?.[0];
-  if (!selected) {
-    return;
+  if (selected) {
+    await vscode.workspace
+      .getConfiguration('styio')
+      .update('server.path', selected.fsPath, vscode.ConfigurationTarget.Global);
   }
-
-  await vscode.workspace
-    .getConfiguration('styio')
-    .update('server.path', selected.fsPath, vscode.ConfigurationTarget.Global);
-  await restartLanguageServer();
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   outputChannel = vscode.window.createOutputChannel('Styio', { log: true });
-  context.subscriptions.push(outputChannel);
-
   context.subscriptions.push(
+    outputChannel,
     vscode.commands.registerCommand('styio.restartLanguageServer', restartLanguageServer),
     vscode.commands.registerCommand('styio.selectLanguageServer', selectLanguageServer),
-    vscode.commands.registerCommand('styio.showOutput', () => outputChannel.show())
+    vscode.commands.registerCommand('styio.showOutput', () => outputChannel.show()),
+    vscode.workspace.onDidGrantWorkspaceTrust(() =>
+      Promise.all((vscode.workspace.workspaceFolders ?? []).map(addFolder))
+    ),
+    vscode.workspace.onDidChangeWorkspaceFolders((event) =>
+      Promise.all([...event.removed.map(removeFolder), ...event.added.map(addFolder)])
+    ),
+    vscode.workspace.onDidChangeConfiguration((event) =>
+      Promise.all(
+        (vscode.workspace.workspaceFolders ?? []).map((folder) => {
+          const client = clients.get(folder.uri.toString());
+          if (!client) {
+            return;
+          }
+          if (
+            ['server.path', 'server.enabled', 'server.arguments'].some((setting) =>
+              event.affectsConfiguration(`styio.${setting}`, folder.uri)
+            )
+          ) {
+            return client.restart();
+          }
+          const changed = event.affectsConfiguration('styio.trace.server', folder.uri);
+          return client.enqueue(() => client.refreshTrace(changed));
+        })
+      )
+    ),
+    outputChannel.onDidChangeLogLevel(() =>
+      Promise.all(
+        Array.from(clients.values(), (client) => client.enqueue(() => client.refreshTrace(false)))
+      )
+    )
   );
 
-  context.subscriptions.push(
-    vscode.workspace.onDidChangeWorkspaceFolders(async (event) => {
-      await Promise.all(event.removed.map((folder) => stopClientForFolder(folder)));
-      const existingHasUntitled = clients.size > 0;
-      await Promise.all(
-        event.added.map((folder, index) =>
-          startClientForFolder(folder, !existingHasUntitled && index === 0)
-        )
-      );
-    })
-  );
-
-  context.subscriptions.push(
-    vscode.workspace.onDidChangeConfiguration(async (event) => {
-      if (event.affectsConfiguration('styio')) {
-        await restartLanguageServer();
-      }
-    })
-  );
-
-  await startAllClients();
+  await Promise.all((vscode.workspace.workspaceFolders ?? []).map(addFolder));
 }
 
 export async function deactivate(): Promise<void> {
-  await stopAllClients();
+  const owners = Array.from(clients.values());
+  clients.clear();
+  await Promise.all(owners.map((client) => client.enqueue(() => client.stop())));
 }

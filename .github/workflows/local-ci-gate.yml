@@ -1,4 +1,4 @@
-name: local-ci-gate
+name: platform-adaptation
 
 on:
   pull_request:
@@ -22,6 +22,7 @@ env:
 
 jobs:
   local-ci-gate:
+    name: platform-adaptation / linux-ci-gate
     runs-on: ubuntu-24.04
     timeout-minutes: 60
 
@@ -42,12 +43,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
 
@@ -75,12 +76,73 @@ jobs:
         env:
           STYIO_LSPD_PATH: ${{ github.workspace }}/styio-nightly/build/ci/bin/styio_lspd
         run: |
-          npm run check
           npm run package:vsix
           npm run test:lsp-wire
           xvfb-run -a npm run test:e2e
+          xvfb-run -a npm run test:smoke
+
+  macos-extension-smoke:
+    name: platform-adaptation / macos-ci-gate
+    runs-on: macos-15
+    timeout-minutes: 75
+
+    steps:
+      - name: Checkout extension
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          path: styio-ext-vsc
+
+      - name: Checkout styio-nightly
+        uses: actions/checkout@v5
+        with:
+          repository: SymPolicy/Styio
+          ref: ${{ env.STYIO_CI_REF }}
+          path: styio-nightly
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: styio-ext-vsc/.python-version
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: styio-ext-vsc/.nvmrc
+          cache: npm
+          cache-dependency-path: styio-ext-vsc/package-lock.json
+
+      - name: Install native build dependencies
+        run: brew install cmake ninja llvm@18 icu4c
+
+      - name: Build styio_lspd
+        working-directory: styio-nightly
+        run: |
+          LLVM_ROOT="$(brew --prefix llvm@18)"
+          ICU_ROOT="$(brew --prefix icu4c)"
+          cmake -S . -B build/macos -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER="${LLVM_ROOT}/bin/clang" \
+            -DCMAKE_CXX_COMPILER="${LLVM_ROOT}/bin/clang++" \
+            -DLLVM_DIR="${LLVM_ROOT}/lib/cmake/llvm" \
+            -DCMAKE_PREFIX_PATH="${ICU_ROOT}"
+          cmake --build build/macos --target styio_lspd -j2
+
+      - name: Restore extension dependencies
+        working-directory: styio-ext-vsc
+        run: npm ci
+
+      - name: Run macOS extension checks
+        working-directory: styio-ext-vsc
+        env:
+          STYIO_LSPD_PATH: ${{ github.workspace }}/styio-nightly/build/macos/bin/styio_lspd
+        run: |
+          npm run package:vsix
+          npm run test:lsp-wire
+          npm run test:smoke
 
   windows-extension-smoke:
+    name: platform-adaptation / windows-ci-gate
     runs-on: windows-latest
     timeout-minutes: 75
 
@@ -101,12 +163,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
 
@@ -168,12 +230,50 @@ jobs:
         env:
           STYIO_LSPD_PATH: ${{ github.workspace }}\styio-nightly\build\windows\bin\styio_lspd.exe
         run: |
-          npm run vscode:prepublish
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node -e "require('fs').mkdirSync('dist',{recursive:true})"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx vsce package --out dist/styio-language-support.vsix
+          npm run package:vsix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run test:lsp-wire
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run test:smoke
+
+  test-smoke:
+    name: test / smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout extension
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Restore extension dependencies
+        run: npm ci
+
+      - name: Run smoke tests
+        run: |
+          npm run package:vsix
+          xvfb-run -a npm run test:smoke
+
+  test-golden-standard:
+    name: test / golden-standard
+    needs: [local-ci-gate, macos-extension-smoke, windows-extension-smoke, test-smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Require every platform and smoke check to pass
+        env:
+          GATE_RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $GATE_RESULTS; do
+            if [ "$result" != success ]; then
+              echo "Required check did not pass: $GATE_RESULTS" >&2
+              exit 1
+            fi
+          done

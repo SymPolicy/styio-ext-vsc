@@ -36,4 +36,5 @@
 
 1. Runtime language facts must come from `styio_lspd`.
 2. Generated dependency directories and VSIX artifacts must not be committed.
-3. New dependencies require this document to be updated before delivery.
+3. No dependency may require commercial authorization, paid licensing, subscription access, membership access, trial-only terms, proprietary-use approval, or private registry access.
+4. New dependencies require this document to be updated with license evidence and usage boundary evidence before delivery.

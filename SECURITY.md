@@ -27,5 +27,6 @@ privately before disclosure. Include:
 ## Runtime Boundary
 
 The extension does not collect telemetry and does not contact remote services.
-It starts a local `styio_lspd` process and communicates over stdio. Treat the
-configured language-server binary as trusted local developer tooling.
+It starts a local `styio_lspd` process only in a trusted workspace and
+communicates over stdio. Treat the configured language-server binary as trusted
+local developer tooling.

@@ -12,9 +12,9 @@ import {
 import { ResolvedServer } from './serverResolver';
 
 export interface StyioClientHandle {
-  folder: vscode.WorkspaceFolder;
   client: LanguageClient;
-  server: ResolvedServer;
+  watcher: vscode.FileSystemWatcher;
+  refreshTrace(force: boolean): Promise<void>;
 }
 
 function normalizeGlobPath(fsPath: string): string {
@@ -63,7 +63,6 @@ export function createStyioLanguageClient(
 ): StyioClientHandle {
   const configuration = vscode.workspace.getConfiguration('styio', folder.uri);
   const extraArguments = configuration.get<string[]>('server.arguments', []);
-  const trace = traceFromSetting(configuration.get<string>('trace.server', 'off'));
 
   const serverOptions: ServerOptions = {
     command: server.command,
@@ -76,15 +75,15 @@ export function createStyioLanguageClient(
     }
   };
 
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(folder, '**/*.{styio,syo}')
+  );
   const clientOptions: LanguageClientOptions = {
+    workspaceFolder: folder,
     documentSelector: documentSelector(folder, includeUntitled),
     outputChannel,
     traceOutputChannel: outputChannel,
-    synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher(
-        new vscode.RelativePattern(folder, '**/*.{styio,syo}')
-      )
-    }
+    synchronize: { fileEvents: watcher }
   };
 
   const client = new LanguageClient(
@@ -93,7 +92,6 @@ export function createStyioLanguageClient(
     serverOptions,
     clientOptions
   );
-  void client.setTrace(trace);
 
   client.onDidChangeState((event) => {
     if (event.newState === State.Running) {
@@ -104,8 +102,21 @@ export function createStyioLanguageClient(
   });
 
   return {
-    folder,
     client,
-    server
+    watcher,
+    async refreshTrace(force) {
+      // languageclient resets trace from the unscoped client ID on configuration
+      // and channel-level events. Reapply the folder override after that reset.
+      const trace = traceFromSetting(
+        vscode.workspace.getConfiguration('styio', folder.uri).get<string>('trace.server', 'off')
+      );
+      if (force || trace !== Trace.Off || outputChannel.logLevel === vscode.LogLevel.Trace) {
+        await client.setTrace(trace);
+        // Sending on a stopped LanguageClient would implicitly start it.
+        if (client.isRunning()) {
+          await client.sendNotification('$/setTrace', { value: Trace.toString(trace) });
+        }
+      }
+    }
   };
 }

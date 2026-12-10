@@ -8,10 +8,10 @@ Use this checklist for each Marketplace release.
 - [ ] `npm run check`
 - [ ] `npm run release:preflight`
 - [ ] `npm run package:vsix`
-- [ ] `npm run release:evidence-check`
 - [ ] `STYIO_LSPD_PATH=<path> npm run test:lsp-wire`
 - [ ] `STYIO_LSPD_PATH=<path> npm run test:e2e`
 - [ ] `STYIO_LSPD_PATH=<path> npm run test:smoke`
+- [ ] `npm run release:evidence-check` against the smoke-tested VSIX
 - [ ] `python scripts/repo-hygiene-gate.py --mode tracked`
 - [ ] `npm audit` against `https://registry.npmjs.org/`
 - [ ] Upstream `ctest -R styio_lspd_stdio_framing`
@@ -26,7 +26,8 @@ Use this checklist for each Marketplace release.
 - [ ] `CHANGELOG.md` has a dated section for the version.
 - [ ] `README.md`, `SUPPORT.md`, and `SECURITY.md` are current.
 - [ ] `dist/styio-language-support.vsix` contains only release files.
-- [ ] The VSIX SHA256 is recorded in the release notes.
+- [ ] The VSIX and its matching `.vsix.sha256` receipt are retained together;
+      publish the checked VSIX without rebuilding.
 - [ ] Marketplace publisher `SymPolicy` exists.
 - [ ] `VSCE_PAT` verifies with `npx vsce verify-pat SymPolicy`.
 - [ ] The Styio release channel provides a `styio_lspd` build with ADR-0121.

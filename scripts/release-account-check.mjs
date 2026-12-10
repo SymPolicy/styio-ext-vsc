@@ -2,9 +2,10 @@
 
 import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
+import manifest from '../package.json' with { type: 'json' };
 
-const publisher = 'SymPolicy';
-const extensionId = `${publisher}.styio-language-support`;
+const { publisher, name } = manifest;
+const extensionId = `${publisher}.${name}`;
 const vsceBin = path.join(process.cwd(), 'node_modules', '@vscode', 'vsce', 'vsce');
 
 function runVsce(args, options = {}) {

@@ -6,7 +6,12 @@ import * as path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import testElectron from '@vscode/test-electron';
 
-const { downloadAndUnzipVSCode, killTree, runVSCodeCommand } = testElectron;
+const {
+  downloadAndUnzipVSCode,
+  killTree,
+  resolveCliPathFromVSCodeExecutablePath,
+  runVSCodeCommand
+} = testElectron;
 
 const EXTENSION_ID = 'sympolicy.styio-language-support';
 const VSIX_PATH = path.resolve('dist', 'styio-language-support.vsix');
@@ -131,6 +136,17 @@ async function main() {
   if (!fs.existsSync(ENTRY_FILE)) {
     fail(`Smoke fixture not found: ${ENTRY_FILE}`);
   }
+  const localCode = process.env.STYIO_SMOKE_CODE;
+  if (localCode && (process.platform === 'win32' || !path.isAbsolute(localCode))) {
+    fail('STYIO_SMOKE_CODE requires an absolute path to a macOS or Linux VS Code executable.');
+  }
+  const cli = localCode
+    ? (args) => ({
+        stdout: execFileSync(resolveCliPathFromVSCodeExecutablePath(localCode), args, {
+          encoding: 'utf8'
+        })
+      })
+    : runVSCodeCommand;
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'styio-smoke-'));
   const userDataDir = path.join(tmpRoot, 'user-data');
@@ -141,28 +157,36 @@ async function main() {
   let codeProcess;
   try {
     const profileArgs = [`--user-data-dir=${userDataDir}`, `--extensions-dir=${extensionsDir}`];
+    if (process.platform === 'darwin') {
+      profileArgs.push('--use-mock-keychain');
+    }
+    if (localCode) {
+      profileArgs.push(
+        '--disable-telemetry',
+        '--disable-updates',
+        '--disable-experiments',
+        '--disable-background-networking',
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost'
+      );
+    }
 
     log(`VSIX: ${VSIX_PATH}`);
     log(`Workspace: ${WORKSPACE}`);
     log(`Temp profile: ${tmpRoot}`);
     log('Installing VSIX into clean profile...');
-    await runVSCodeCommand([...profileArgs, '--install-extension', VSIX_PATH, '--force']);
+    await cli([...profileArgs, '--install-extension', VSIX_PATH, '--force']);
 
-    const installed = await runVSCodeCommand([
-      ...profileArgs,
-      '--list-extensions',
-      '--show-versions'
-    ]);
+    const installed = await cli([...profileArgs, '--list-extensions', '--show-versions']);
     if (!installed.stdout.toLowerCase().includes(`${EXTENSION_ID}@0.1.0`)) {
       fail(`Installed extension list did not include ${EXTENSION_ID}@0.1.0`);
     }
     log(`Installed extension confirmed: ${EXTENSION_ID}@0.1.0`);
 
-    const vscodeExecutablePath = await downloadAndUnzipVSCode();
+    const vscodeExecutablePath = localCode ?? (await downloadAndUnzipVSCode());
     log('Launching VS Code with a Styio file...');
     codeProcess = spawn(
       vscodeExecutablePath,
-      [...profileArgs, '--new-window', WORKSPACE, ENTRY_FILE],
+      [...profileArgs, '--disable-workspace-trust', '--new-window', WORKSPACE, ENTRY_FILE],
       {
         env: process.env,
         stdio: 'ignore',
@@ -176,7 +200,7 @@ async function main() {
       (logs) => {
         const normalizedLogs = logs.toLowerCase();
         return (
-          normalizedLogs.includes('sympolicy.styio-language-support') &&
+          normalizedLogs.includes(EXTENSION_ID) &&
           (normalizedLogs.includes("activationevent: 'onlanguage:styio'") ||
             normalizedLogs.includes("activationevent: 'api'"))
         );

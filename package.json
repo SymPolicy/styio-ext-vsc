@@ -37,7 +37,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "TextMate highlighting is available in untrusted workspaces. The language server starts a local styio_lspd process only when Styio server support is enabled and a server can be resolved."
+      "description": "TextMate highlighting is available in Restricted Mode. Starting the Styio language server requires a trusted workspace.",
+      "restrictedConfigurations": [
+        "styio.server.path",
+        "styio.server.arguments"
+      ]
     },
     "virtualWorkspaces": {
       "supported": "limited",
@@ -208,14 +212,16 @@
     "grammar:build": "node scripts/build-grammar.mjs",
     "grammar:check": "node scripts/check-grammar.mjs",
     "grammar:test": "node scripts/run-grammar-test.mjs",
+    "test": "npm run compile:tsc && npm run test:unit",
+    "test:unit": "npm run test:resolver && node --test scripts/test-client-lifecycle.mjs scripts/test-release-evidence.mjs",
     "test:resolver": "node scripts/test-server-resolver.mjs",
     "test:lsp-wire": "node out/test/lsp-wire.test.js",
     "test:e2e": "node out/test/runTest.js",
-    "check": "npm run grammar:build \u0026\u0026 npm run compile \u0026\u0026 npm run lint \u0026\u0026 npm run format:check \u0026\u0026 npm run grammar:check \u0026\u0026 npm run grammar:test \u0026\u0026 npm run test:resolver",
+    "check": "npm run grammar:build && npm run compile && npm run lint && npm run format:check && npm run grammar:check && npm run grammar:test && npm run test:unit",
     "release:preflight": "node scripts/release-preflight.mjs",
     "release:evidence-check": "node scripts/release-preflight.mjs --strict-evidence",
     "release:account-check": "node scripts/release-account-check.mjs",
-    "package:vsix": "npm run check \u0026\u0026 npm run release:preflight \u0026\u0026 node -e \"require(\u0027fs\u0027).mkdirSync(\u0027dist\u0027,{recursive:true})\" \u0026\u0026 vsce package --out dist/styio-language-support.vsix",
+    "package:vsix": "npm run check \u0026\u0026 npm run release:preflight \u0026\u0026 node -e \"require(\u0027fs\u0027).mkdirSync(\u0027dist\u0027,{recursive:true})\" \u0026\u0026 vsce package --out dist/styio-language-support.vsix \u0026\u0026 node scripts/release-evidence.mjs",
     "test:smoke": "node scripts/smoke-test.mjs"
   },
   "dependencies": {

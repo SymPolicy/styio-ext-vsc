@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
 import { Buffer } from 'node:buffer';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { load as loadYaml } from 'js-yaml';
+import { verifyReleaseEvidence } from './release-evidence.mjs';
 
 const root = process.cwd();
 const errors = [];
@@ -128,13 +129,10 @@ function listTextFiles(dir) {
   return files;
 }
 
-function validatePackageManifest() {
-  const pkg = readJson('package.json');
-
+function validatePackageManifest(pkg) {
   const requiredStringFields = {
     name: 'styio-language-support',
     displayName: 'Styio Language Support',
-    publisher: 'SymPolicy',
     license: 'Apache-2.0',
     icon: 'assets/icon.png',
     qna: 'marketplace',
@@ -147,12 +145,17 @@ function validatePackageManifest() {
     }
   }
 
+  if (typeof pkg.publisher !== 'string' || !/^[a-z0-9][a-z0-9-]*$/i.test(pkg.publisher)) {
+    fail('package.json: publisher must be a valid Marketplace publisher identifier');
+  }
+
   if (!/^\d+\.\d+\.\d+$/.test(pkg.version ?? '')) {
     fail('package.json: version must be a stable semver triplet for marketplace publish');
   }
 
-  if (pkg.engines?.vscode !== '^1.125.0') {
-    fail('package.json: engines.vscode must stay aligned with @types/vscode 1.125.0');
+  const vscodeTypes = pkg.devDependencies?.['@types/vscode'];
+  if (!/^\d+\.\d+\.\d+$/.test(vscodeTypes ?? '') || pkg.engines?.vscode !== `^${vscodeTypes}`) {
+    fail('package.json: engines.vscode must stay aligned with the pinned @types/vscode version');
   }
 
   if (!hasArrayItem(pkg.extensionKind, 'workspace')) {
@@ -163,11 +166,10 @@ function validatePackageManifest() {
     fail('package.json: galleryBanner must define the release banner color and theme');
   }
 
-  if (pkg.repository?.url !== 'https://github.com/SymPolicy/styio-ext-vsc.git') {
+  const repositoryUrl = pkg.repository?.url;
+  if (!/^https:\/\/github\.com\/[\w-]+\/styio-ext-vsc\.git$/.test(repositoryUrl ?? '')) {
     fail('package.json: repository URL must point at the public release repository');
-  }
-
-  if (pkg.bugs?.url !== 'https://github.com/SymPolicy/styio-ext-vsc/issues') {
+  } else if (pkg.bugs?.url !== `${repositoryUrl.slice(0, -4)}/issues`) {
     fail('package.json: bugs URL must point at the public issue tracker');
   }
 
@@ -221,8 +223,10 @@ function validatePackageManifest() {
     }
   }
 
-  if (pkg.dependencies?.['vscode-languageclient'] !== '10.0.1') {
-    fail('package.json: vscode-languageclient runtime dependency must be pinned to 10.0.1');
+  if (!/^\d+\.\d+\.\d+$/.test(pkg.dependencies?.['vscode-languageclient'] ?? '')) {
+    fail(
+      'package.json: vscode-languageclient runtime dependency must be pinned to an exact version'
+    );
   }
 
   const requiredScripts = [
@@ -307,8 +311,7 @@ function validateIcon() {
   }
 }
 
-function validateDocs() {
-  const pkg = readJson('package.json');
+function validateDocs(pkg) {
   const changelog = fileExists('CHANGELOG.md') ? readText('CHANGELOG.md') : '';
   const license = fileExists('LICENSE') ? readText('LICENSE') : '';
   const readme = fileExists('README.md') ? readText('README.md') : '';
@@ -433,7 +436,7 @@ function validateWorkflowGates() {
   }
 
   for (const requiredText of [
-    'Checkout styio-nightly',
+    'ref: ${{ env.STYIO_RELEASE_REF }}',
     'npm run package:vsix',
     'npm run release:preflight',
     'npm run release:evidence-check',
@@ -450,7 +453,7 @@ function validateWorkflowGates() {
     'refs/tags/${STYIO_RELEASE_REF}',
     'branch ref',
     'ctest --test-dir build/release-gate -R styio_lspd_stdio_framing',
-    'npx vsce verify-pat SymPolicy',
+    `npx vsce verify-pat "$(node -p "require('./package.json').publisher")"`,
     'npx vsce publish --packagePath dist/styio-language-support.vsix --skip-duplicate'
   ]) {
     if (!publish.includes(requiredText)) {
@@ -459,7 +462,17 @@ function validateWorkflowGates() {
   }
 }
 
-function validateYamlSyntax() {
+function validateYamlAndToolchain() {
+  const toolchains = {
+    node: { file: '.nvmrc', input: 'node-version' },
+    python: { file: '.python-version', input: 'python-version' }
+  };
+  for (const { file } of Object.values(toolchains)) {
+    if (!fileExists(file) || !/^\d+\.\d+\.\d+$/.test(readText(file).trim())) {
+      fail(`${file}: must pin an exact toolchain version`);
+    }
+  }
+
   for (const relativePath of [
     '.github/ISSUE_TEMPLATE/bug_report.yml',
     '.github/ISSUE_TEMPLATE/config.yml',
@@ -467,78 +480,55 @@ function validateYamlSyntax() {
     '.github/dependabot.yml',
     '.github/workflows/local-ci-gate.yml',
     '.github/workflows/publish-marketplace.yml',
-    '.github/workflows/repo-hygiene.yml',
-    '.github/workflows/audit.yml'
+    '.github/workflows/repo-hygiene.yml'
   ]) {
-    run(
-      'node',
-      [
-        '-e',
-        "const fs=require('fs'); const yaml=require('js-yaml'); yaml.load(fs.readFileSync(process.argv[1],'utf8'));",
-        relativePath
-      ],
-      `${relativePath} YAML syntax`
-    );
+    let config;
+    try {
+      config = loadYaml(readText(relativePath));
+    } catch (error) {
+      fail(`${relativePath}: ${error.message}`);
+      continue;
+    }
+
+    for (const [job, { steps = [] }] of Object.entries(config?.jobs ?? {})) {
+      let checkoutPath = '';
+      for (const step of steps) {
+        if (step.uses?.startsWith('actions/checkout@') && !step.with?.repository) {
+          checkoutPath = step.with?.path ?? '';
+        }
+        for (const [tool, { file, input }] of Object.entries(toolchains)) {
+          if (!step.uses?.startsWith(`actions/setup-${tool}@`)) {
+            continue;
+          }
+          const expected = path.posix.join(checkoutPath, file);
+          if (step.with?.[input] !== undefined || step.with?.[`${input}-file`] !== expected) {
+            fail(`${relativePath}: ${job} must configure ${tool} from ${expected}`);
+          }
+        }
+      }
+    }
   }
 }
 
 function validateReleaseEvidence() {
-  const evidencePath = 'docs/specs/RELEASE-EVIDENCE-0.1.0.md';
-  const vsixPath = 'dist/styio-language-support.vsix';
-  if (!fileExists(evidencePath)) {
-    fail(`${evidencePath}: release evidence ledger is missing`);
-    return;
-  }
-
-  const evidence = readText(evidencePath);
-  for (const requiredText of [
-    'SHA256:',
-    'npm run test:smoke',
-    'styio_lspd_stdio_framing',
-    'VSCE_PAT was not set'
-  ]) {
-    if (!evidence.includes(requiredText)) {
-      fail(`${evidencePath}: missing evidence text ${JSON.stringify(requiredText)}`);
-    }
-  }
-
-  if (!fileExists(vsixPath)) {
-    if (strictReleaseEvidence) {
-      fail(`${vsixPath}: required for strict release evidence validation`);
-    }
-    return;
-  }
-
-  const expectedHash = /SHA256:\s*`?([A-Fa-f0-9]{64})`?/u.exec(evidence)?.[1]?.toUpperCase();
-  if (!expectedHash) {
-    fail(`${evidencePath}: could not parse recorded SHA256`);
-    return;
-  }
-
-  const actualHash = createHash('sha256')
-    .update(fs.readFileSync(filePath(vsixPath)))
-    .digest('hex')
-    .toUpperCase();
-  if (actualHash !== expectedHash) {
-    const message = `${evidencePath}: recorded SHA256 ${expectedHash} does not match ${vsixPath} ${actualHash}`;
-    if (strictReleaseEvidence) {
-      fail(message);
-    } else {
-      warn(message);
-    }
+  try {
+    verifyReleaseEvidence(root, strictReleaseEvidence);
+  } catch (error) {
+    (strictReleaseEvidence ? fail : warn)(error.message);
   }
 }
 
 function main() {
-  validatePackageManifest();
+  const pkg = readJson('package.json');
+  validatePackageManifest(pkg);
   validateRequiredFiles();
   validateIcon();
-  validateDocs();
+  validateDocs(pkg);
   validateLockfileAndText();
   validateGrammarSync();
   validateVsixManifest();
   validateWorkflowGates();
-  validateYamlSyntax();
+  validateYamlAndToolchain();
   validateReleaseEvidence();
 
   for (const message of warnings) {

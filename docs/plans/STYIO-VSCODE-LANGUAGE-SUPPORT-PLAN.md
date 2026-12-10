@@ -39,8 +39,7 @@ Each workspace folder gets one `LanguageClient` and one `styio_lspd` process.
 
 ## Workflow
 
-The repository reuses the fixed-toolchain and gate style from the Styio and
-Vityo nightly repositories:
+This repository pins its toolchains and defines its own verification workflow:
 
 1. Node.js is pinned by `.nvmrc`.
 2. Python is pinned by `.python-version`.
@@ -49,9 +48,10 @@ Vityo nightly repositories:
 4. `checkpoint-health.sh` and `checkpoint-health.ps1` run dependency restore,
    local checks, release preflight, VSIX packaging, LSP wire tests, VS Code E2E
    tests, and clean profile VSIX smoke.
-5. GitHub Actions run hygiene, local CI with a sibling `styio-nightly` checkout,
-   upstream `styio_lspd` framing smoke, VSIX packaging/smoke, Marketplace
-   publish gates, and the external `audit` policy.
+5. GitHub Actions run repository hygiene and Marketplace release gates. The
+   [Golden Standard Test Suite](../specs/GOLDEN-STANDARD-TEST-SUITE.md) requires
+   Linux, macOS, and Windows checks with `styio_lspd`, plus packaged-extension
+   smoke without a configured server.
 
 ## Test Plan
 
@@ -80,9 +80,8 @@ VS Code commands.
 opens a Styio fixture, confirms `onLanguage:styio` activation, and confirms the
 configured `styio_lspd` process starts.
 
-The upstream `styio-nightly` gate `styio_lspd_stdio_framing` starts the real
-`styio_lspd` executable and rejects non-standard LSP response framing such as
-Windows text-mode `\r\r\n\r\r\n`.
+The Marketplace workflow also checks that the selected language server build
+uses valid LSP response framing, including on Windows.
 
 ## Assumptions
 

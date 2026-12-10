@@ -33,12 +33,17 @@ The checkpoint runs dependency restore, static checks, release preflight, VSIX
 packaging, direct LSP wire tests, VS Code E2E tests, and clean-profile VSIX
 smoke.
 
-After producing the final local VSIX, run the strict evidence check to confirm
-the recorded release hash still matches the artifact:
+`npm run package:vsix` writes a SHA256 receipt beside the VSIX. Keep these files
+together and run the strict check to confirm the artifact still matches the
+receipt from that package run:
 
 ```bash
 npm run release:evidence-check
 ```
+
+For a manual publish, check after smoke testing and publish that same VSIX
+without rebuilding it. A checksum from another package run, including a
+historical release ledger, is not evidence for the current VSIX.
 
 ## Token Check
 
@@ -60,18 +65,15 @@ In GitHub Actions, `publish-marketplace.yml` reads the same value from the
 
 ## Pre-Merge Upstream Verification
 
-When a release candidate depends on an unmerged `styio-nightly` change, use the
-manual `local-ci-gate` workflow before publishing:
+To verify a candidate against a specific Styio language server revision, use
+the manual `local-ci-gate` workflow before publishing:
 
 1. Open `local-ci-gate` from the Actions tab.
-2. Run workflow with `styio_ref` set to the exact Styio commit SHA that should
-   be verified, such as the upstream PR head.
-3. Confirm both the Linux `local-ci-gate` job and `windows-extension-smoke` job
-   pass.
+2. Run the workflow with `styio_ref` set to the exact Styio revision to verify.
+3. Confirm that `test / golden-standard` passes.
 
-Pull requests and pushes still use the floating `nightly` branch by default, so
-the normal CI signal continues to prove compatibility with the current Styio
-release channel. Publishing must still use `publish-marketplace.yml` with
+Routine CI checks compatibility with the current Styio development build.
+Publishing must still use `publish-marketplace.yml` with
 `styio_ref` or `STYIO_NIGHTLY_RELEASE_REF` set to an exact Styio commit SHA or
 tag.
 
@@ -91,11 +93,11 @@ for tag-triggered publishing.
 5. Open and merge a `nightly` -> `stable` pull request after its CI passes.
 6. Tag the final `stable` commit as `v<package.json version>`.
 7. Push the tag.
-8. Confirm `.github/workflows/publish-marketplace.yml` passes. It packages the
-   VSIX, runs release preflight and strict release evidence verification, builds
-   `styio_lspd`, runs the upstream framing CTest, executes LSP wire/E2E/smoke
-   gates, uploads the VSIX artifact, verifies `VSCE_PAT`, and publishes with
-   `vsce publish --packagePath`.
+8. Confirm `.github/workflows/publish-marketplace.yml` passes. It builds
+   `styio_lspd`, runs the upstream framing CTest, packages the VSIX and records
+   its SHA256, runs release preflight and the LSP wire/E2E/smoke gates, checks
+   strict release evidence, uploads the VSIX with its receipt, verifies
+   `VSCE_PAT`, and publishes the same VSIX with `vsce publish --packagePath`.
 
 Manual workflow dispatch defaults to a dry-run package gate. Set
 `publish=true` only when intentionally publishing, and pass an exact Styio

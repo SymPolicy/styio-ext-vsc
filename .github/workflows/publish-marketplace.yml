@@ -1,4 +1,4 @@
-name: publish-marketplace
+name: client-release
 
 on:
   push:
@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   publish:
+    name: client / release / marketplace
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -85,12 +86,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
 
@@ -125,10 +126,6 @@ jobs:
         working-directory: styio-ext-vsc
         run: npm run release:preflight
 
-      - name: Verify release evidence
-        working-directory: styio-ext-vsc
-        run: npm run release:evidence-check
-
       - name: Run release LSP wire gate
         working-directory: styio-ext-vsc
         env:
@@ -147,11 +144,17 @@ jobs:
           STYIO_LSPD_PATH: ${{ github.workspace }}/styio-nightly/build/release-gate/bin/styio_lspd
         run: xvfb-run -a npm run test:smoke
 
-      - name: Upload VSIX artifact
+      - name: Verify release evidence for the smoke-tested VSIX
+        working-directory: styio-ext-vsc
+        run: npm run release:evidence-check
+
+      - name: Upload VSIX artifact and checksum
         uses: actions/upload-artifact@v4
         with:
           name: styio-language-support-vsix
-          path: styio-ext-vsc/dist/styio-language-support.vsix
+          path: |
+            styio-ext-vsc/dist/styio-language-support.vsix
+            styio-ext-vsc/dist/styio-language-support.vsix.sha256
           if-no-files-found: error
 
       - name: Verify Marketplace token
@@ -159,7 +162,7 @@ jobs:
         working-directory: styio-ext-vsc
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce verify-pat SymPolicy
+        run: npx vsce verify-pat "$(node -p "require('./package.json').publisher")"
 
       - name: Publish to VS Code Marketplace
         if: ${{ github.event_name == 'push' || inputs.publish == true }}

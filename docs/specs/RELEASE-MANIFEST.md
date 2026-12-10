@@ -59,13 +59,13 @@ The VSIX excludes local development and verification files:
 7. Run `npm run check`.
 8. Run `npm run release:preflight`.
 9. Run `npm run package:vsix`.
-10. Run `npm run release:evidence-check` after generating the final local VSIX.
+10. Keep the generated SHA256 receipt with the final local VSIX.
 11. Run `STYIO_LSPD_PATH=<path> npm run test:lsp-wire`.
 12. Run `STYIO_LSPD_PATH=<path> npm run test:e2e`.
 13. Run `STYIO_LSPD_PATH=<path> npm run test:smoke`.
 14. Inspect `npx vsce ls --tree` for unexpected files.
-15. Run `VSCE_PAT=<redacted> npm run release:account-check` before any manual
-    publish.
+15. Run `npm run release:evidence-check` after smoke testing, then run
+    `VSCE_PAT=<redacted> npm run release:account-check` before any manual publish.
 16. Promote the verified `nightly` release candidate to the default `stable`
     branch.
 17. Tag the final `stable` commit as `v<package.json version>`.
