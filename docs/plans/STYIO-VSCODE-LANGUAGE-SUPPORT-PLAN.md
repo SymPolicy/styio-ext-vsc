@@ -19,7 +19,7 @@ The first release is an LSP-first editor integration:
 The extension contributes:
 
 1. language id `styio`
-2. extensions `.styio` and `.syo`
+2. extensions `.styio` and `.io`
 3. TextMate scope `source.styio`
 4. snippets under `snippets/styio.code-snippets`
 5. settings under `styio.server.*` and `styio.trace.server`

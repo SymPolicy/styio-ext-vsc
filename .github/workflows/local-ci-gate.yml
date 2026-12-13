@@ -36,7 +36,7 @@ jobs:
       - name: Checkout styio-nightly
         uses: actions/checkout@v5
         with:
-          repository: Unka-Malloc/styio-nightly
+          repository: SymPolicy/Styio
           ref: ${{ env.STYIO_CI_REF }}
           path: styio-nightly
 
@@ -156,7 +156,7 @@ jobs:
       - name: Checkout styio-nightly
         uses: actions/checkout@v5
         with:
-          repository: Unka-Malloc/styio-nightly
+          repository: SymPolicy/Styio
           ref: ${{ env.STYIO_CI_REF }}
           path: styio-nightly
 

@@ -76,7 +76,7 @@ export function createStyioLanguageClient(
   };
 
   const watcher = vscode.workspace.createFileSystemWatcher(
-    new vscode.RelativePattern(folder, '**/*.{styio,syo}')
+    new vscode.RelativePattern(folder, '**/*.{styio,io}')
   );
   const clientOptions: LanguageClientOptions = {
     workspaceFolder: folder,

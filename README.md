@@ -10,7 +10,12 @@ Part of the [Styio](https://styio.io) ecosystem.
 ---
 
 Provides TextMate syntax highlighting, snippets, and LSP-powered language
-features via `styio_lspd` for `.styio` and `.syo` files.
+features via `styio_lspd` for `.styio` and `.io` source files.
+
+Older versions associated `.syo` with Styio. To keep highlighting those
+files without renaming them, add `"*.syo": "styio"` to `files.associations`
+in your VS Code settings. This changes editor recognition only, not module
+resolution or the source files watched by the extension.
 
 ## Features
 

@@ -58,12 +58,11 @@
         "id": "styio",
         "aliases": [
           "Styio",
-          "styio",
-          "syo"
+          "styio"
         ],
         "extensions": [
           ".styio",
-          ".syo"
+          ".io"
         ],
         "configuration": "./language-configuration.json"
       }

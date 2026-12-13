@@ -177,10 +177,12 @@ function validatePackageManifest(pkg) {
   if (!language) {
     fail('package.json: contributes.languages must define the styio language');
   } else {
-    for (const extension of ['.styio', '.syo']) {
-      if (!hasArrayItem(language.extensions, extension)) {
-        fail(`package.json: styio language must include ${extension}`);
-      }
+    const extensions = ['.styio', '.io'];
+    if (
+      language.extensions?.length !== extensions.length ||
+      !extensions.every((extension) => hasArrayItem(language.extensions, extension))
+    ) {
+      fail('package.json: styio language must register exactly .styio and .io');
     }
     if (language.configuration !== './language-configuration.json') {
       fail('package.json: styio language must point at language-configuration.json');
