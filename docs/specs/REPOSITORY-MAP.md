@@ -12,7 +12,7 @@
 | `test/`                            | Grammar fixtures, LSP wire tests, and VS Code E2E tests.          |
 | `scripts/`                         | Grammar generation, hygiene, release preflight, and smoke tests.  |
 | `docs/`                            | Plans, workflow docs, release runbooks, and repository map.       |
-| `.github/workflows/`               | CI, hygiene, audit, and Marketplace publish gates.                |
+| `.github/workflows/`               | CI, hygiene, and Marketplace publish gates.                       |
 | `.github/ISSUE_TEMPLATE/`          | Public issue routing for bugs, LSP reports, and security contact. |
 | `.github/dependabot.yml`           | Weekly npm and GitHub Actions dependency update automation.       |
 | `.github/CODEOWNERS`               | Maintainer review routing for release-sensitive paths.            |

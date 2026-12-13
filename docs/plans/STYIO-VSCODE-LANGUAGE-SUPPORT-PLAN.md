@@ -50,8 +50,8 @@ Vityo nightly repositories:
    local checks, release preflight, VSIX packaging, LSP wire tests, VS Code E2E
    tests, and clean profile VSIX smoke.
 5. GitHub Actions run hygiene, local CI with a sibling `styio-nightly` checkout,
-   upstream `styio_lspd` framing smoke, VSIX packaging/smoke, Marketplace
-   publish gates, and the external `audit` policy.
+   upstream `styio_lspd` framing smoke, VSIX packaging/smoke, and Marketplace
+   publish gates.
 
 ## Test Plan
 

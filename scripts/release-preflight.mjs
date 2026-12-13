@@ -467,8 +467,7 @@ function validateYamlSyntax() {
     '.github/dependabot.yml',
     '.github/workflows/local-ci-gate.yml',
     '.github/workflows/publish-marketplace.yml',
-    '.github/workflows/repo-hygiene.yml',
-    '.github/workflows/audit.yml'
+    '.github/workflows/repo-hygiene.yml'
   ]) {
     run(
       'node',
