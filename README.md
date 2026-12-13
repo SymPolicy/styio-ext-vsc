@@ -110,7 +110,7 @@ For local release validation from this repository:
 npm ci
 npm run check
 npm run release:preflight
-STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:lsp-wire
+STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:e2e
 npm run package:vsix
 STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:smoke
 ```
@@ -119,7 +119,7 @@ On Windows PowerShell:
 
 ```powershell
 $env:STYIO_LSPD_PATH = 'C:\path\to\styio_lspd.exe'
-npm run test:lsp-wire
+npm run test:e2e
 npm run package:vsix
 npm run test:smoke
 ```

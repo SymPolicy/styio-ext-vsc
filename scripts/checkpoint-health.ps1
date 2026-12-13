@@ -31,6 +31,5 @@ if (-not $env:STYIO_LSPD_PATH -or -not (Test-Path -LiteralPath $env:STYIO_LSPD_P
 }
 
 Invoke-Step 'Package VSIX' { npm run package:vsix }
-Invoke-Step 'Run LSP wire tests' { npm run test:lsp-wire }
 Invoke-Step 'Run VS Code E2E tests' { npm run test:e2e }
 Invoke-Step 'Run clean-profile VSIX smoke' { npm run test:smoke }

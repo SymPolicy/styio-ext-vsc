@@ -13,7 +13,6 @@
 
 - [ ] `npm run check`
 - [ ] `npm run release:preflight`
-- [ ] `STYIO_LSPD_PATH=<path> npm run test:lsp-wire`
 - [ ] `STYIO_LSPD_PATH=<path> npm run test:e2e`
 - [ ] `npm run package:vsix`
 - [ ] `STYIO_LSPD_PATH=<path> npm run test:smoke`

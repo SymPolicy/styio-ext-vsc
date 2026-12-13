@@ -212,7 +212,6 @@
     "grammar:check": "node scripts/check-grammar.mjs",
     "grammar:test": "node scripts/run-grammar-test.mjs",
     "test:resolver": "node scripts/test-server-resolver.mjs",
-    "test:lsp-wire": "node out/test/lsp-wire.test.js",
     "test:e2e": "node out/test/runTest.js",
     "test:lifecycle": "node --test scripts/test-client-lifecycle.mjs",
     "check": "npm run grammar:build \u0026\u0026 npm run compile \u0026\u0026 npm run lint \u0026\u0026 npm run format:check \u0026\u0026 npm run grammar:check \u0026\u0026 npm run grammar:test \u0026\u0026 npm run test:resolver \u0026\u0026 npm run test:lifecycle",

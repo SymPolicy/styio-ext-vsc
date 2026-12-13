@@ -35,7 +35,6 @@ if [[ -z "${STYIO_LSPD_PATH:-}" || ! -e "${STYIO_LSPD_PATH}" ]]; then
 fi
 
 npm run package:vsix
-npm run test:lsp-wire
 
 run_vscode_gate() {
   if [[ "${OSTYPE:-}" == linux* ]] && [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then

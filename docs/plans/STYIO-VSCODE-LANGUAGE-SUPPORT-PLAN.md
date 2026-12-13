@@ -39,19 +39,17 @@ Each workspace folder gets one `LanguageClient` and one `styio_lspd` process.
 
 ## Workflow
 
-The repository reuses the fixed-toolchain and gate style from the Styio and
-Vityo nightly repositories:
+The extension uses the following toolchain and checks:
 
 1. Node.js is pinned by `.nvmrc`.
 2. Python is pinned by `.python-version`.
 3. `repo-hygiene-gate.py` rejects generated directories, binary blobs, local
    archives, and stale generated grammar.
 4. `checkpoint-health.sh` and `checkpoint-health.ps1` run dependency restore,
-   local checks, release preflight, VSIX packaging, LSP wire tests, VS Code E2E
+   local checks, release preflight, VSIX packaging, VS Code E2E
    tests, and clean profile VSIX smoke.
-5. GitHub Actions run hygiene, local CI with a sibling `styio-nightly` checkout,
-   upstream `styio_lspd` framing smoke, VSIX packaging/smoke, and Marketplace
-   publish gates.
+5. GitHub Actions run hygiene, extension tests against `styio_lspd`, VSIX
+   packaging/smoke, and Marketplace publish gates.
 
 ## Test Plan
 
@@ -62,7 +60,6 @@ npm ci
 npm run check
 npm run release:preflight
 npm run package:vsix
-STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:lsp-wire
 STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:e2e
 STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:smoke
 ```
@@ -70,19 +67,12 @@ STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:smoke
 `npm run grammar:test` validates core TextMate scopes for resources, functions,
 operators, selectors, strings, comments, and reserved tokens.
 
-`npm run test:lsp-wire` talks directly to `styio_lspd` over JSON-RPC and checks
-completion, hover, definition, references, symbols, and semantic tokens.
-
-`npm run test:e2e` launches VS Code and verifies the same feature surface through
-VS Code commands.
+`npm run test:e2e` loads the extension in VS Code and checks source associations,
+diagnostics, completion, hover, definition, references and symbols.
 
 `npm run test:smoke` installs the built VSIX into a clean VS Code profile,
 opens a Styio fixture, confirms `onLanguage:styio` activation, and confirms the
 configured `styio_lspd` process starts.
-
-The upstream `styio-nightly` gate `styio_lspd_stdio_framing` starts the real
-`styio_lspd` executable and rejects non-standard LSP response framing such as
-Windows text-mode `\r\r\n\r\r\n`.
 
 ## Assumptions
 
