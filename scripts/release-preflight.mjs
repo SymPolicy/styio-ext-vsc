@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { load as loadYaml } from 'js-yaml';
-import { verifyReleaseEvidence } from './release-evidence.mjs';
+import { releaseEvidencePath, verifyReleaseEvidence } from './release-evidence.mjs';
 
 const root = process.cwd();
 const errors = [];
@@ -257,7 +257,7 @@ function validatePackageManifest(pkg) {
   }
 }
 
-function validateRequiredFiles() {
+function validateRequiredFiles(pkg) {
   for (const relativePath of expectedVsixPaths) {
     if (!fileExists(relativePath)) {
       fail(`${relativePath}: required release file is missing`);
@@ -282,7 +282,7 @@ function validateRequiredFiles() {
     'docs/specs/DEPENDENCY-USAGE.md',
     'docs/specs/PUBLISH-RUNBOOK.md',
     'docs/specs/RELEASE-CHECKLIST.md',
-    'docs/specs/RELEASE-EVIDENCE-0.1.0.md',
+    releaseEvidencePath(pkg),
     'docs/specs/RELEASE-MANIFEST.md',
     'docs/specs/REPOSITORY-MAP.md'
   ]) {
@@ -521,7 +521,7 @@ function validateReleaseEvidence() {
 function main() {
   const pkg = readJson('package.json');
   validatePackageManifest(pkg);
-  validateRequiredFiles();
+  validateRequiredFiles(pkg);
   validateIcon();
   validateDocs(pkg);
   validateLockfileAndText();

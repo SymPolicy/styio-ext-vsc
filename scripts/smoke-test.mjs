@@ -3,8 +3,10 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { URL } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
 import testElectron from '@vscode/test-electron';
+import { verifyInstalledExtension } from './release-evidence.mjs';
 
 const {
   downloadAndUnzipVSCode,
@@ -13,7 +15,8 @@ const {
   runVSCodeCommand
 } = testElectron;
 
-const EXTENSION_ID = 'sympolicy.styio-language-support';
+const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const EXTENSION_ID = `${pkg.publisher}.${pkg.name}`.toLowerCase();
 const VSIX_PATH = path.resolve('dist', 'styio-language-support.vsix');
 const WORKSPACE = path.resolve('test', 'fixtures', 'workspace');
 const ENTRY_FILE = path.join(WORKSPACE, 'main.styio');
@@ -177,10 +180,7 @@ async function main() {
     await cli([...profileArgs, '--install-extension', VSIX_PATH, '--force']);
 
     const installed = await cli([...profileArgs, '--list-extensions', '--show-versions']);
-    if (!installed.stdout.toLowerCase().includes(`${EXTENSION_ID}@0.1.0`)) {
-      fail(`Installed extension list did not include ${EXTENSION_ID}@0.1.0`);
-    }
-    log(`Installed extension confirmed: ${EXTENSION_ID}@0.1.0`);
+    log(`Installed extension confirmed: ${verifyInstalledExtension(installed.stdout, pkg)}`);
 
     const vscodeExecutablePath = localCode ?? (await downloadAndUnzipVSCode());
     log('Launching VS Code with a Styio file...');

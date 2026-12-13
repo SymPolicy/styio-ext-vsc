@@ -6,6 +6,21 @@ const artifactName = 'styio-language-support.vsix';
 const artifact = `dist/${artifactName}`;
 const receipt = `${artifact}.sha256`;
 
+export function releaseEvidencePath({ version }) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) {
+    throw new Error('Invalid release evidence version');
+  }
+  return `docs/specs/RELEASE-EVIDENCE-${version}.md`;
+}
+
+export function verifyInstalledExtension(listing, { publisher, name, version }) {
+  const expected = `${publisher}.${name}@${version}`.toLowerCase();
+  if (!listing.split(/\r?\n/).some((line) => line.trim().toLowerCase() === expected)) {
+    throw new Error(`Installed extension list did not include ${expected}`);
+  }
+  return expected;
+}
+
 function checksumLine(root) {
   const digest = createHash('sha256')
     .update(readFileSync(join(root, artifact)))
