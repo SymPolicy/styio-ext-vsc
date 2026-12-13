@@ -175,7 +175,7 @@ function validatePackageManifest() {
   if (!language) {
     fail('package.json: contributes.languages must define the styio language');
   } else {
-    for (const extension of ['.styio', '.syo']) {
+    for (const extension of ['.styio', '.io']) {
       if (!hasArrayItem(language.extensions, extension)) {
         fail(`package.json: styio language must include ${extension}`);
       }

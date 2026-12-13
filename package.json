@@ -37,7 +37,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "TextMate highlighting is available in untrusted workspaces. The language server starts a local styio_lspd process only when Styio server support is enabled and a server can be resolved."
+      "description": "TextMate highlighting is available in Restricted Mode. Starting the Styio language server requires a trusted workspace.",
+      "restrictedConfigurations": [
+        "styio.server.path",
+        "styio.server.arguments"
+      ]
     },
     "virtualWorkspaces": {
       "supported": "limited",
@@ -54,12 +58,11 @@
         "id": "styio",
         "aliases": [
           "Styio",
-          "styio",
-          "syo"
+          "styio"
         ],
         "extensions": [
           ".styio",
-          ".syo"
+          ".io"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -211,7 +214,8 @@
     "test:resolver": "node scripts/test-server-resolver.mjs",
     "test:lsp-wire": "node out/test/lsp-wire.test.js",
     "test:e2e": "node out/test/runTest.js",
-    "check": "npm run grammar:build \u0026\u0026 npm run compile \u0026\u0026 npm run lint \u0026\u0026 npm run format:check \u0026\u0026 npm run grammar:check \u0026\u0026 npm run grammar:test \u0026\u0026 npm run test:resolver",
+    "test:lifecycle": "node --test scripts/test-client-lifecycle.mjs",
+    "check": "npm run grammar:build \u0026\u0026 npm run compile \u0026\u0026 npm run lint \u0026\u0026 npm run format:check \u0026\u0026 npm run grammar:check \u0026\u0026 npm run grammar:test \u0026\u0026 npm run test:resolver \u0026\u0026 npm run test:lifecycle",
     "release:preflight": "node scripts/release-preflight.mjs",
     "release:evidence-check": "node scripts/release-preflight.mjs --strict-evidence",
     "release:account-check": "node scripts/release-account-check.mjs",
