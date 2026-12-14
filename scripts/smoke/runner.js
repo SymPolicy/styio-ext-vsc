@@ -10,7 +10,7 @@
 const vscode = require('vscode');
 const cp = require('child_process');
 
-const EXT_ID = 'SymPolicy.styio-language-support';
+const { extensionId: EXT_ID } = require('../extension-identity.js');
 
 // ---------------------------------------------------------------------------
 // Helpers

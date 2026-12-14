@@ -9,10 +9,10 @@
 | `syntaxes/`                        | TextMate grammar source and generated JSON.                       |
 | `snippets/`                        | Styio snippets contributed to VS Code.                            |
 | `src/`                             | TypeScript extension and LSP client implementation.               |
-| `test/`                            | Grammar fixtures, LSP wire tests, and VS Code E2E tests.          |
+| `test/`                            | Grammar fixtures and VS Code extension host tests.                |
 | `scripts/`                         | Grammar generation, hygiene, release preflight, and smoke tests.  |
 | `docs/`                            | Plans, workflow docs, release runbooks, and repository map.       |
-| `.github/workflows/`               | CI, hygiene, audit, and Marketplace publish gates.                |
+| `.github/workflows/`               | CI, hygiene, and Marketplace publish gates.                       |
 | `.github/ISSUE_TEMPLATE/`          | Public issue routing for bugs, LSP reports, and security contact. |
 | `.github/dependabot.yml`           | Weekly npm and GitHub Actions dependency update automation.       |
 | `.github/CODEOWNERS`               | Maintainer review routing for release-sensitive paths.            |

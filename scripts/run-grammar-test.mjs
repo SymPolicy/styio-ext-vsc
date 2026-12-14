@@ -8,7 +8,7 @@ const grammarPath = 'syntaxes/styio.tmLanguage.json';
 const fixtureDir = path.join('test', 'fixtures', 'grammar');
 const fixtures = fs
   .readdirSync(fixtureDir)
-  .filter((entry) => entry.endsWith('.styio'))
+  .filter((entry) => entry.endsWith('.styio') || entry.endsWith('.io'))
   .map((entry) => path.join(fixtureDir, entry).replaceAll(path.sep, '/'));
 
 const executable =
@@ -16,7 +16,7 @@ const executable =
     ? path.join('node_modules', '.bin', 'vscode-tmgrammar-test.cmd')
     : path.join('node_modules', '.bin', 'vscode-tmgrammar-test');
 
-const result = spawnSync(executable, ['-g', grammarPath, `${fixtureDir}/*.styio`], {
+const result = spawnSync(executable, ['-g', grammarPath, `${fixtureDir}/*.{styio,io}`], {
   encoding: 'utf8',
   shell: process.platform === 'win32'
 });

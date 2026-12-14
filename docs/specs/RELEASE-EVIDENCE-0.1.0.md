@@ -79,32 +79,7 @@ and caches are excluded by `.vscodeignore`.
 
 ## Upstream Evidence
 
-The upstream Styio language server fix has been isolated onto branch
-`codex/lsp-windows-stdio-binary` from base commit
-`73531629b4350c296bb1aa584aa3b3ce95bd8f6f`. The latest verified head is
-`4d843a68040401261dfdc34f77ca452cd991f1dc`.
-
-The upstream pull request was merged into `styio-nightly/nightly` on
-2026-06-28 as merge commit
-`5b9685f71b495643f0f084eb896ca1fdfe3e17c0`.
-
-That branch contains the Windows stdio binary-mode fix, its CTest,
-`docs/adr/ADR-0121-lsp-windows-stdio-binary-mode.md`, and CI maintenance needed
-to keep the upstream release gate green while carrying the new LSP transport
-test.
-
-GitHub Actions for upstream commit
-`4d843a68040401261dfdc34f77ca452cd991f1dc` completed successfully:
-
-- `repo-hygiene`
-- `audit`
-- `styio-ci-gate`, including Linux source coverage and `fuzz_smoke`
-- `styio-windows-native`, including native Windows build and CTest execution
-
-The CTest `styio_lspd_stdio_framing` passed against the clean-branch Windows
-build. It starts the real `styio_lspd` executable, sends an `initialize`
-request, reads raw stdout bytes, and rejects malformed LSP boundaries such as
-`\r\r\n\r\r\n`.
+[Original dependency verification record](https://github.com/SymPolicy/styio-ext-vsc/blob/377cb69fe2206ad302ecc0b435ade00bbc8db71f/docs/specs/RELEASE-EVIDENCE-0.1.0.md#L80-L107)
 
 Extension PR CI was rerun after the upstream merge. For extension commit
 `046a0a1a61774be3ff8df634b39cafcb882dc11f`, GitHub Actions checked out

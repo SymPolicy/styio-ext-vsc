@@ -19,7 +19,7 @@ python scripts/repo-hygiene-gate.py --mode tracked
 
 The checkpoint scripts require a resolvable `styio_lspd` through
 `STYIO_LSPD_PATH`, `STYIO_NIGHTLY_ROOT`, or `PATH`. They run dependency restore,
-static checks, release preflight, VSIX packaging, LSP wire tests, VS Code E2E,
+static checks, release preflight, VSIX packaging, VS Code E2E,
 and clean-profile VSIX smoke. On headless Linux, `checkpoint-health.sh` uses
 `xvfb-run` when available.
 
@@ -46,9 +46,9 @@ What it does:
 
 1. Creates a temp `user-data-dir` and `extensions-dir`.
 2. Installs `dist/styio-language-support.vsix` via the VS Code CLI.
-3. Launches VS Code pointing at `test/fixtures/workspace`, loads the
-   extension, opens `main.styio`, and waits for `onLanguage:styio`
-   activation.
-4. If `STYIO_LSPD_PATH` is set, polls for the `styio_lspd` process. Provider
-   behavior is covered by `npm run test:lsp-wire` and `npm run test:e2e`.
+3. Opens a temporary workspace containing only a copy of the fixed `main.styio`
+   fixture in trusted test mode and waits for `onLanguage:styio` activation.
+4. With `STYIO_LSPD_PATH` or `STYIO_NIGHTLY_ROOT` set, requires a new
+   `styio_lspd` PID, excluding processes present before launch. A failed
+   process query is an error. Provider behavior is covered by `npm run test:e2e`.
 5. Cleans up the temp profile on exit.

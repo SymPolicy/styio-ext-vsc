@@ -3,35 +3,38 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { fileURLToPath, URL } from 'node:url';
 import testElectron from '@vscode/test-electron';
+import identity from './extension-identity.js';
 
 const { downloadAndUnzipVSCode, killTree, runVSCodeCommand } = testElectron;
 
-const EXTENSION_ID = 'sympolicy.styio-language-support';
-const VSIX_PATH = path.resolve('dist', 'styio-language-support.vsix');
-const WORKSPACE = path.resolve('test', 'fixtures', 'workspace');
-const ENTRY_FILE = path.join(WORKSPACE, 'main.styio');
+const EXTENSION_ID = identity.extensionId.toLowerCase();
+const VSIX_PATH = fileURLToPath(new URL('../dist/styio-language-support.vsix', import.meta.url));
+const SAMPLE = new URL('../test/fixtures/workspace/main.styio', import.meta.url);
 
 function log(message) {
   console.log(`[smoke] ${message}`);
 }
 
+class SmokeError extends Error {}
+
 function fail(message) {
-  throw new Error(`[smoke] ${message}`);
+  throw new SmokeError(`[smoke] ${message}`);
 }
 
 async function waitFor(label, producer, predicate, timeoutMs = 45000) {
   const started = Date.now();
-  let lastValue;
   while (Date.now() - started < timeoutMs) {
-    lastValue = await producer();
-    if (predicate(lastValue)) {
-      return lastValue;
+    const value = await producer();
+    if (predicate(value)) {
+      return;
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  fail(`Timed out waiting for ${label}. Last value: ${String(lastValue ?? '')}`);
+  fail(`Timed out waiting for ${label}.`);
 }
 
 function readTextFiles(root) {
@@ -60,24 +63,28 @@ function hasLspEnvironment() {
   return Boolean(process.env.STYIO_LSPD_PATH || process.env.STYIO_NIGHTLY_ROOT);
 }
 
-function isLspdRunning() {
-  try {
-    if (process.platform === 'win32') {
-      const stdout = execFileSync('tasklist', ['/fi', 'imagename eq styio_lspd.exe', '/nh'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore']
-      });
-      return stdout.toLowerCase().includes('styio_lspd.exe');
-    }
+function lspdPids() {
+  const windows = process.platform === 'win32';
+  const result = spawnSync(
+    windows ? 'tasklist' : 'pgrep',
+    windows ? ['/fi', 'imagename eq styio_lspd.exe', '/fo', 'csv', '/nh'] : ['-x', 'styio_lspd'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
+  );
+  return parseLspdPids(windows, result);
+}
 
-    execFileSync('pgrep', ['-x', 'styio_lspd'], {
-      encoding: 'utf8',
-      stdio: 'ignore'
-    });
-    return true;
-  } catch {
-    return false;
+function parseLspdPids(windows, result) {
+  if (!windows && result.status === 1 && !result.error) return [];
+  if (result.error || result.status !== 0) fail('Language server process query failed.');
+  const pids = [];
+  for (const line of result.stdout.split(/\r?\n/u)) {
+    if (!line.trim()) continue;
+    if (windows && !line.startsWith('"')) continue; // Localized tasklist no-match message.
+    const match = windows ? /^"styio_lspd\.exe","(\d+)",/iu.exec(line) : /^(\d+)$/u.exec(line);
+    if (!match) fail('Unexpected language server process query output.');
+    pids.push(match[1]);
   }
+  return pids;
 }
 
 function stopTempProcesses(tmpRoot) {
@@ -126,10 +133,10 @@ async function main() {
   log('=== Styio VS Code Extension - Marketplace Smoke Test ===');
 
   if (!fs.existsSync(VSIX_PATH)) {
-    fail(`VSIX not found: ${VSIX_PATH}. Run npm run package:vsix first.`);
+    fail('VSIX not found. Run npm run package:vsix first.');
   }
-  if (!fs.existsSync(ENTRY_FILE)) {
-    fail(`Smoke fixture not found: ${ENTRY_FILE}`);
+  if (!fs.lstatSync(SAMPLE, { throwIfNoEntry: false })?.isFile()) {
+    fail('Expected a regular main.styio smoke fixture.');
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'styio-smoke-'));
@@ -142,9 +149,12 @@ async function main() {
   try {
     const profileArgs = [`--user-data-dir=${userDataDir}`, `--extensions-dir=${extensionsDir}`];
 
-    log(`VSIX: ${VSIX_PATH}`);
-    log(`Workspace: ${WORKSPACE}`);
-    log(`Temp profile: ${tmpRoot}`);
+    // Only the copied sample, never a caller's workspace or its settings, is trusted.
+    const workspace = path.join(tmpRoot, 'workspace');
+    const entryFile = path.join(workspace, 'main.styio');
+    fs.mkdirSync(workspace);
+    fs.copyFileSync(SAMPLE, entryFile, fs.constants.COPYFILE_EXCL);
+
     log('Installing VSIX into clean profile...');
     await runVSCodeCommand([...profileArgs, '--install-extension', VSIX_PATH, '--force']);
 
@@ -153,16 +163,19 @@ async function main() {
       '--list-extensions',
       '--show-versions'
     ]);
-    if (!installed.stdout.toLowerCase().includes(`${EXTENSION_ID}@0.1.0`)) {
-      fail(`Installed extension list did not include ${EXTENSION_ID}@0.1.0`);
+    try {
+      identity.verifyInstalledExtension(installed.stdout);
+    } catch {
+      fail('Installed extension identity or version did not match.');
     }
-    log(`Installed extension confirmed: ${EXTENSION_ID}@0.1.0`);
+    log('Installed extension confirmed.');
 
     const vscodeExecutablePath = await downloadAndUnzipVSCode();
+    const existing = hasLspEnvironment() ? new Set(lspdPids()) : undefined;
     log('Launching VS Code with a Styio file...');
     codeProcess = spawn(
       vscodeExecutablePath,
-      [...profileArgs, '--new-window', WORKSPACE, ENTRY_FILE],
+      [...profileArgs, '--disable-workspace-trust', '--new-window', workspace, entryFile],
       {
         env: process.env,
         stdio: 'ignore',
@@ -170,13 +183,14 @@ async function main() {
       }
     );
 
+    await once(codeProcess, 'spawn');
     await waitFor(
       'onLanguage:styio activation log',
       () => readTextFiles(path.join(userDataDir, 'logs')),
       (logs) => {
         const normalizedLogs = logs.toLowerCase();
         return (
-          normalizedLogs.includes('sympolicy.styio-language-support') &&
+          normalizedLogs.includes(EXTENSION_ID) &&
           (normalizedLogs.includes("activationevent: 'onlanguage:styio'") ||
             normalizedLogs.includes("activationevent: 'api'"))
         );
@@ -184,8 +198,21 @@ async function main() {
     );
     log('Activation log confirmed.');
 
-    if (hasLspEnvironment()) {
-      await waitFor('styio_lspd process', isLspdRunning, Boolean, 30000);
+    if (existing) {
+      try {
+        await waitFor(
+          'a new styio_lspd process',
+          lspdPids,
+          (pids) => pids.some((pid) => !existing.has(pid)),
+          30000
+        );
+      } catch (error) {
+        const logs = readTextFiles(path.join(userDataDir, 'logs'));
+        log(`Trust required: ${logs.includes('Styio language server requires workspace trust')}`);
+        log(`Server missing: ${logs.includes('Styio language server was not found')}`);
+        log(`Server reached running: ${logs.includes('Styio language server started for')}`);
+        throw error;
+      }
       log('styio_lspd process confirmed.');
     } else {
       log('STYIO_LSPD_PATH/STYIO_NIGHTLY_ROOT not set; skipped LSP process check.');
@@ -202,14 +229,14 @@ async function main() {
     }
     stopTempProcesses(tmpRoot);
     if (await removeTempRoot(tmpRoot)) {
-      log(`Cleaned up: ${tmpRoot}`);
+      log('Cleaned up temporary profile.');
     } else {
-      log(`Warning: temp profile is still locked and was left in place: ${tmpRoot}`);
+      log('Warning: temporary profile is still locked.');
     }
   }
 }
 
 await main().catch((error) => {
-  console.error(error);
+  console.error(error instanceof SmokeError ? error.message : '[smoke] Smoke command failed.');
   process.exitCode = 1;
 });

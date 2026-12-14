@@ -49,8 +49,8 @@ The VSIX excludes local development and verification files:
 ## Release Process
 
 1. Confirm the Marketplace publisher exists and `vsce login SymPolicy` works.
-2. Set `STYIO_NIGHTLY_RELEASE_REF` to the exact Styio commit or tag containing
-   the release-channel `styio_lspd` build and ADR-0121.
+2. Confirm CI and release use the same full `SymPolicy/Styio` commit SHA to
+   build the external `styio_lspd` test dependency. It is not packaged.
 3. Bump `package.json` version when preparing a new release.
 4. Update `CHANGELOG.md`.
 5. Run `STYIO_LSPD_PATH=<path> ./scripts/checkpoint-health.sh` on
@@ -60,16 +60,15 @@ The VSIX excludes local development and verification files:
 8. Run `npm run release:preflight`.
 9. Run `npm run package:vsix`.
 10. Run `npm run release:evidence-check` after generating the final local VSIX.
-11. Run `STYIO_LSPD_PATH=<path> npm run test:lsp-wire`.
-12. Run `STYIO_LSPD_PATH=<path> npm run test:e2e`.
-13. Run `STYIO_LSPD_PATH=<path> npm run test:smoke`.
-14. Inspect `npx vsce ls --tree` for unexpected files.
-15. Run `VSCE_PAT=<redacted> npm run release:account-check` before any manual
+11. Run `STYIO_LSPD_PATH=<path> npm run test:e2e`.
+12. Run `STYIO_LSPD_PATH=<path> npm run test:smoke`.
+13. Inspect `npx vsce ls --tree` for unexpected files.
+14. Run `VSCE_PAT=<redacted> npm run release:account-check` before any manual
     publish.
-16. Promote the verified `nightly` release candidate to the default `stable`
+15. Promote the verified `nightly` release candidate to the default `stable`
     branch.
-17. Tag the final `stable` commit as `v<package.json version>`.
-18. Publish through `.github/workflows/publish-marketplace.yml`, or run
+16. Tag the final `stable` commit as `v<package.json version>`.
+17. Publish through `.github/workflows/publish-marketplace.yml`, or run
     `npx vsce publish --packagePath dist/styio-language-support.vsix`.
 
 ## Publish Automation
@@ -77,12 +76,9 @@ The VSIX excludes local development and verification files:
 `.github/workflows/publish-marketplace.yml` packages the VSIX, reruns release
 preflight, verifies the recorded release evidence hash, uploads the VSIX as an
 artifact, verifies `VSCE_PAT`, and publishes to Marketplace on `v*.*.*` tags.
-Tag-triggered publishing requires `STYIO_NIGHTLY_RELEASE_REF` to be an exact
-Styio commit SHA or tag, refuses floating `nightly` or branch refs, and rejects
-release tags whose commit is not contained in `origin/stable`. Manual workflow
-dispatch defaults to a dry-run package gate; set `publish=true` only when
-intentionally publishing and pass an exact Styio commit SHA or tag through
-`styio_ref`.
+Tag-triggered publishing rejects release tags whose commit is not contained
+in `origin/stable`. Manual workflow dispatch defaults to a dry-run package
+gate; set `publish=true` only when intentionally publishing.
 
 See `docs/specs/PUBLISH-RUNBOOK.md` and
 `docs/specs/RELEASE-CHECKLIST.md` for maintainer-facing release operations.

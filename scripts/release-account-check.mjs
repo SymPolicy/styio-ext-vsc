@@ -2,9 +2,9 @@
 
 import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
+import identity from './extension-identity.js';
 
-const publisher = 'SymPolicy';
-const extensionId = `${publisher}.styio-language-support`;
+const { publisher, extensionId } = identity;
 const vsceBin = path.join(process.cwd(), 'node_modules', '@vscode', 'vsce', 'vsce');
 
 function runVsce(args, options = {}) {
