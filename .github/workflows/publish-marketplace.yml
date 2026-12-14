@@ -38,25 +38,31 @@ jobs:
           fi
           echo "Release tag commit is contained in origin/stable."
 
-      - name: Checkout language server dependency
-        uses: actions/checkout@v5
-        with:
-          repository: SymPolicy/Styio
-          ref: ac9c5e96558397c942b193d6681e6ee9bb205c9e
-          persist-credentials: false
-          path: styio-nightly
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
+
+      - name: Read language server pin
+        id: lspd
+        working-directory: styio-ext-vsc
+        shell: bash
+        run: node scripts/lspd-pin.js >> "$GITHUB_OUTPUT"
+
+      - name: Checkout language server dependency
+        uses: actions/checkout@v5
+        with:
+          repository: SymPolicy/Styio
+          ref: ${{ steps.lspd.outputs.ref }}
+          persist-credentials: false
+          path: styio-nightly
 
       - name: Install native build dependencies
         run: |
@@ -113,7 +119,9 @@ jobs:
         working-directory: styio-ext-vsc
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx vsce verify-pat SymPolicy
+        run: |
+          publisher=$(node -p "require('./scripts/extension-identity.js').publisher")
+          npx vsce verify-pat "$publisher"
 
       - name: Publish to VS Code Marketplace
         if: ${{ github.event_name == 'push' || inputs.publish == true }}

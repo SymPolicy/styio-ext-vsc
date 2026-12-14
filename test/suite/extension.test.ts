@@ -1,6 +1,8 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 
+const { extensionId } = require('../../../scripts/extension-identity.js');
+
 function hasServerEnvironment(): boolean {
   return Boolean(process.env.STYIO_LSPD_PATH || process.env.STYIO_NIGHTLY_ROOT);
 }
@@ -44,7 +46,7 @@ suite('Styio extension', function () {
     if (!hasServerEnvironment()) {
       this.skip();
     }
-    const extension = vscode.extensions.getExtension('SymPolicy.styio-language-support');
+    const extension = vscode.extensions.getExtension(extensionId);
     assert.ok(extension, 'extension should be registered');
     await extension.activate();
   });

@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { load as loadYaml } from 'js-yaml';
+import identity from './extension-identity.js';
+import './lspd-pin.js';
 
 const root = process.cwd();
 const errors = [];
@@ -133,9 +135,9 @@ function validatePackageManifest() {
   const pkg = readJson('package.json');
 
   const requiredStringFields = {
-    name: 'styio-language-support',
+    name: identity.name,
     displayName: 'Styio Language Support',
-    publisher: 'SymPolicy',
+    publisher: identity.publisher,
     license: 'Apache-2.0',
     icon: 'assets/icon.png',
     qna: 'marketplace',
@@ -419,10 +421,19 @@ function validateWorkflowGates() {
     ? readText('.github/workflows/publish-marketplace.yml')
     : '';
 
-  let serverRef;
-  for (const [workflow, source, jobs] of [
-    ['local-ci-gate', localCi, ['local-ci-gate', 'windows-extension-smoke']],
-    ['publish-marketplace', publish, ['publish']]
+  const tools = [
+    ['python', '.python-version'],
+    ['node', '.nvmrc']
+  ];
+  for (const [, file] of tools) {
+    if (!fileExists(file) || !/^\d+\.\d+\.\d+\n?$/u.test(readText(file))) {
+      fail(`${file}: expected a pinned version`);
+    }
+  }
+  for (const [workflow, source, jobs, prefix] of [
+    ['local-ci-gate', localCi, ['local-ci-gate', 'windows-extension-smoke'], 'styio-ext-vsc/'],
+    ['publish-marketplace', publish, ['publish'], 'styio-ext-vsc/'],
+    ['repo-hygiene', readText('.github/workflows/repo-hygiene.yml'), ['hygiene'], '']
   ]) {
     let config;
     try {
@@ -433,6 +444,19 @@ function validateWorkflowGates() {
     }
     for (const job of jobs) {
       const steps = config?.jobs?.[job]?.steps ?? [];
+      for (const [tool, file] of tools) {
+        const setup = steps.filter((step) => step.uses?.startsWith(`actions/setup-${tool}@`));
+        const input = `${tool}-version`;
+        if (
+          setup.length !== 1 ||
+          setup[0].with?.[`${input}-file`] !== prefix + file ||
+          input in setup[0].with
+        ) {
+          fail(`${workflow}/${job}: configure ${tool} from ${prefix}${file}`);
+        }
+      }
+      if (workflow === 'repo-hygiene') continue;
+      const pin = steps.find((step) => step.id === 'lspd');
       const checkouts = steps.filter(
         (step) => step.uses?.startsWith('actions/checkout@') && step.with?.path === 'styio-nightly'
       );
@@ -440,13 +464,14 @@ function validateWorkflowGates() {
       if (
         checkouts.length !== 1 ||
         dependency?.repository !== 'SymPolicy/Styio' ||
-        typeof dependency.ref !== 'string' ||
-        !/^[a-f0-9]{40}$/u.test(dependency.ref) ||
-        (serverRef && serverRef !== dependency.ref)
+        dependency.ref !== '${{ steps.lspd.outputs.ref }}' ||
+        dependency['persist-credentials'] !== false ||
+        pin?.run !== 'node scripts/lspd-pin.js >> "$GITHUB_OUTPUT"' ||
+        pin['working-directory'] !== 'styio-ext-vsc' ||
+        pin.shell !== 'bash' ||
+        steps.indexOf(pin) >= steps.indexOf(checkouts[0])
       ) {
         fail(`${workflow}/${job}: pin the same SymPolicy/Styio commit for the language server`);
-      } else {
-        serverRef = dependency.ref;
       }
       if (
         !steps.some((step) => step.run?.includes('npm run test:e2e') && step.env?.STYIO_LSPD_PATH)
@@ -471,7 +496,8 @@ function validateWorkflowGates() {
     'Validate release branch',
     'origin/stable',
     'merge-base --is-ancestor',
-    'npx vsce verify-pat SymPolicy',
+    `publisher=$(node -p "require('./scripts/extension-identity.js').publisher")`,
+    'npx vsce verify-pat "$publisher"',
     'npx vsce publish --packagePath dist/styio-language-support.vsix --skip-duplicate'
   ]) {
     if (!publish.includes(requiredText)) {

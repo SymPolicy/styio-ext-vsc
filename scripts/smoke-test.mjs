@@ -5,10 +5,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import testElectron from '@vscode/test-electron';
+import identity from './extension-identity.js';
 
 const { downloadAndUnzipVSCode, killTree, runVSCodeCommand } = testElectron;
 
-const EXTENSION_ID = 'sympolicy.styio-language-support';
+const EXTENSION_ID = identity.extensionId.toLowerCase();
 const VSIX_PATH = path.resolve('dist', 'styio-language-support.vsix');
 const WORKSPACE = path.resolve('test', 'fixtures', 'workspace');
 const ENTRY_FILE = path.join(WORKSPACE, 'main.styio');
@@ -153,10 +154,7 @@ async function main() {
       '--list-extensions',
       '--show-versions'
     ]);
-    if (!installed.stdout.toLowerCase().includes(`${EXTENSION_ID}@0.1.0`)) {
-      fail(`Installed extension list did not include ${EXTENSION_ID}@0.1.0`);
-    }
-    log(`Installed extension confirmed: ${EXTENSION_ID}@0.1.0`);
+    log(`Installed extension confirmed: ${identity.verifyInstalledExtension(installed.stdout)}`);
 
     const vscodeExecutablePath = await downloadAndUnzipVSCode();
     log('Launching VS Code with a Styio file...');
@@ -176,7 +174,7 @@ async function main() {
       (logs) => {
         const normalizedLogs = logs.toLowerCase();
         return (
-          normalizedLogs.includes('sympolicy.styio-language-support') &&
+          normalizedLogs.includes(EXTENSION_ID) &&
           (normalizedLogs.includes("activationevent: 'onlanguage:styio'") ||
             normalizedLogs.includes("activationevent: 'api'"))
         );
