@@ -5,6 +5,9 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { load as loadYaml } from 'js-yaml';
+import identity from './extension-identity.js';
+import './lspd-pin.js';
 
 const root = process.cwd();
 const errors = [];
@@ -132,9 +135,9 @@ function validatePackageManifest() {
   const pkg = readJson('package.json');
 
   const requiredStringFields = {
-    name: 'styio-language-support',
+    name: identity.name,
     displayName: 'Styio Language Support',
-    publisher: 'SymPolicy',
+    publisher: identity.publisher,
     license: 'Apache-2.0',
     icon: 'assets/icon.png',
     qna: 'marketplace',
@@ -175,7 +178,7 @@ function validatePackageManifest() {
   if (!language) {
     fail('package.json: contributes.languages must define the styio language');
   } else {
-    for (const extension of ['.styio', '.syo']) {
+    for (const extension of ['.styio', '.io']) {
       if (!hasArrayItem(language.extensions, extension)) {
         fail(`package.json: styio language must include ${extension}`);
       }
@@ -236,7 +239,6 @@ function validatePackageManifest() {
     'release:preflight',
     'test:resolver',
     'test:e2e',
-    'test:lsp-wire',
     'test:smoke'
   ];
   for (const script of requiredScripts) {
@@ -419,38 +421,83 @@ function validateWorkflowGates() {
     ? readText('.github/workflows/publish-marketplace.yml')
     : '';
 
-  for (const requiredText of [
-    'styio_ref',
-    'STYIO_CI_REF',
-    'stable',
-    'npm run package:vsix',
-    'npm run test:lsp-wire',
-    'npm run test:smoke'
+  const tools = [
+    ['python', '.python-version'],
+    ['node', '.nvmrc']
+  ];
+  for (const [, file] of tools) {
+    if (!fileExists(file) || !/^\d+\.\d+\.\d+\n?$/u.test(readText(file))) {
+      fail(`${file}: expected a pinned version`);
+    }
+  }
+  for (const [workflow, source, jobs, prefix] of [
+    ['local-ci-gate', localCi, ['local-ci-gate', 'windows-extension-smoke'], 'styio-ext-vsc/'],
+    ['publish-marketplace', publish, ['publish'], 'styio-ext-vsc/'],
+    ['repo-hygiene', readText('.github/workflows/repo-hygiene.yml'), ['hygiene'], '']
   ]) {
+    let config;
+    try {
+      config = loadYaml(source);
+    } catch (error) {
+      fail(`${workflow}: ${error.message}`);
+      continue;
+    }
+    for (const job of jobs) {
+      const steps = config?.jobs?.[job]?.steps ?? [];
+      for (const [tool, file] of tools) {
+        const setup = steps.filter((step) => step.uses?.startsWith(`actions/setup-${tool}@`));
+        const input = `${tool}-version`;
+        if (
+          setup.length !== 1 ||
+          setup[0].with?.[`${input}-file`] !== prefix + file ||
+          input in setup[0].with
+        ) {
+          fail(`${workflow}/${job}: configure ${tool} from ${prefix}${file}`);
+        }
+      }
+      if (workflow === 'repo-hygiene') continue;
+      const pin = steps.find((step) => step.id === 'lspd');
+      const checkouts = steps.filter(
+        (step) => step.uses?.startsWith('actions/checkout@') && step.with?.path === 'styio-nightly'
+      );
+      const dependency = checkouts[0]?.with;
+      if (
+        checkouts.length !== 1 ||
+        dependency?.repository !== 'SymPolicy/Styio' ||
+        dependency.ref !== '${{ steps.lspd.outputs.ref }}' ||
+        dependency['persist-credentials'] !== false ||
+        pin?.run !== 'node scripts/lspd-pin.js >> "$GITHUB_OUTPUT"' ||
+        pin['working-directory'] !== 'styio-ext-vsc' ||
+        pin.shell !== 'bash' ||
+        steps.indexOf(pin) >= steps.indexOf(checkouts[0])
+      ) {
+        fail(`${workflow}/${job}: pin the same SymPolicy/Styio commit for the language server`);
+      }
+      if (
+        !steps.some((step) => step.run?.includes('npm run test:e2e') && step.env?.STYIO_LSPD_PATH)
+      ) {
+        fail(`${workflow}/${job}: run extension host tests with the language server`);
+      }
+    }
+  }
+
+  for (const requiredText of ['stable', 'npm run package:vsix', 'npm run test:smoke']) {
     if (!localCi.includes(requiredText)) {
       fail(`.github/workflows/local-ci-gate.yml: missing gate ${requiredText}`);
     }
   }
 
   for (const requiredText of [
-    'Checkout styio-nightly',
     'npm run package:vsix',
     'npm run release:preflight',
     'npm run release:evidence-check',
-    'npm run test:lsp-wire',
-    'npm run test:e2e',
     'npm run test:smoke',
-    'STYIO_NIGHTLY_RELEASE_REF',
-    'PUBLISH_REQUESTED',
-    'Publishing requires a pinned Styio commit or tag',
-    'Publishing requires an exact Styio commit SHA or tag',
+    "github.event_name == 'push' || inputs.publish == true",
     'Validate release branch',
     'origin/stable',
     'merge-base --is-ancestor',
-    'refs/tags/${STYIO_RELEASE_REF}',
-    'branch ref',
-    'ctest --test-dir build/release-gate -R styio_lspd_stdio_framing',
-    'npx vsce verify-pat SymPolicy',
+    `publisher=$(node -p "require('./scripts/extension-identity.js').publisher")`,
+    'npx vsce verify-pat "$publisher"',
     'npx vsce publish --packagePath dist/styio-language-support.vsix --skip-duplicate'
   ]) {
     if (!publish.includes(requiredText)) {
@@ -467,8 +514,7 @@ function validateYamlSyntax() {
     '.github/dependabot.yml',
     '.github/workflows/local-ci-gate.yml',
     '.github/workflows/publish-marketplace.yml',
-    '.github/workflows/repo-hygiene.yml',
-    '.github/workflows/audit.yml'
+    '.github/workflows/repo-hygiene.yml'
   ]) {
     run(
       'node',
@@ -491,12 +537,7 @@ function validateReleaseEvidence() {
   }
 
   const evidence = readText(evidencePath);
-  for (const requiredText of [
-    'SHA256:',
-    'npm run test:smoke',
-    'styio_lspd_stdio_framing',
-    'VSCE_PAT was not set'
-  ]) {
+  for (const requiredText of ['SHA256:', 'npm run test:smoke', 'VSCE_PAT was not set']) {
     if (!evidence.includes(requiredText)) {
       fail(`${evidencePath}: missing evidence text ${JSON.stringify(requiredText)}`);
     }

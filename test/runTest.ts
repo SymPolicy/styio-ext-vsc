@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   await runTests({
     extensionDevelopmentPath,
     extensionTestsPath,
-    launchArgs: [testWorkspace]
+    launchArgs: ['--disable-workspace-trust', testWorkspace]
   });
 }
 

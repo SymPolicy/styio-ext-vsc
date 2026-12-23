@@ -1,6 +1,8 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 
+const { extensionId } = require('../../../scripts/extension-identity.js');
+
 function hasServerEnvironment(): boolean {
   return Boolean(process.env.STYIO_LSPD_PATH || process.env.STYIO_NIGHTLY_ROOT);
 }
@@ -27,12 +29,24 @@ function hasItems<T>(items: T[] | undefined): items is T[] {
   return Array.isArray(items) && items.length > 0;
 }
 
+suite('Styio source associations', function () {
+  test('recognizes both source suffixes without a language server', async () => {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(folder);
+    for (const file of ['main.styio', 'source.io']) {
+      const uri = vscode.Uri.joinPath(folder.uri, file);
+      const document = await vscode.workspace.openTextDocument(uri);
+      assert.strictEqual(document.languageId, 'styio', file);
+    }
+  });
+});
+
 suite('Styio extension', function () {
   setup(async function () {
     if (!hasServerEnvironment()) {
       this.skip();
     }
-    const extension = vscode.extensions.getExtension('SymPolicy.styio-language-support');
+    const extension = vscode.extensions.getExtension(extensionId);
     assert.ok(extension, 'extension should be registered');
     await extension.activate();
   });
@@ -126,18 +140,21 @@ suite('Styio extension', function () {
     }
   });
 
-  test('publishes diagnostics for malformed Styio', async () => {
-    const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-    assert.ok(workspaceFolder, 'fixture workspace should be open');
+  for (const file of ['bad.styio', 'unterminated.io']) {
+    test(`publishes Styio diagnostics for ${file}`, async () => {
+      const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
+      assert.ok(workspaceFolder, 'fixture workspace should be open');
 
-    const uri = vscode.Uri.joinPath(workspaceFolder.uri, 'bad.styio');
-    const document = await vscode.workspace.openTextDocument(uri);
-    await vscode.window.showTextDocument(document);
+      const uri = vscode.Uri.joinPath(workspaceFolder.uri, file);
+      const document = await vscode.workspace.openTextDocument(uri);
+      assert.strictEqual(document.languageId, 'styio');
+      await vscode.window.showTextDocument(document);
 
-    const diagnostics = await waitFor(
-      () => vscode.languages.getDiagnostics(uri),
-      (items) => items.length > 0
-    );
-    assert.ok(diagnostics.some((diagnostic) => diagnostic.source?.includes('styio')));
-  });
+      await waitFor(
+        () => vscode.languages.getDiagnostics(uri),
+        (items) => items.some((diagnostic) => diagnostic.source?.includes('styio')),
+        `Styio diagnostic for ${file}`
+      );
+    });
+  }
 });

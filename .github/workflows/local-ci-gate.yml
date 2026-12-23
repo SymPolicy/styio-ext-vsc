@@ -7,18 +7,9 @@ on:
       - nightly
       - stable
   workflow_dispatch:
-    inputs:
-      styio_ref:
-        description: 'Styio nightly commit, tag, or branch to build for this manual CI run.'
-        required: true
-        type: string
-        default: 'nightly'
 
 permissions:
   contents: read
-
-env:
-  STYIO_CI_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.styio_ref || 'nightly' }}
 
 jobs:
   local-ci-gate:
@@ -32,24 +23,31 @@ jobs:
           fetch-depth: 0
           path: styio-ext-vsc
 
-      - name: Checkout styio-nightly
-        uses: actions/checkout@v5
-        with:
-          repository: Unka-Malloc/styio-nightly
-          ref: ${{ env.STYIO_CI_REF }}
-          path: styio-nightly
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
+
+      - name: Read language server pin
+        id: lspd
+        working-directory: styio-ext-vsc
+        shell: bash
+        run: node scripts/lspd-pin.js >> "$GITHUB_OUTPUT"
+
+      - name: Checkout language server dependency
+        uses: actions/checkout@v5
+        with:
+          repository: SymPolicy/Styio
+          ref: ${{ steps.lspd.outputs.ref }}
+          persist-credentials: false
+          path: styio-nightly
 
       - name: Install native build dependencies
         run: |
@@ -77,7 +75,6 @@ jobs:
         run: |
           npm run check
           npm run package:vsix
-          npm run test:lsp-wire
           xvfb-run -a npm run test:e2e
 
   windows-extension-smoke:
@@ -91,24 +88,31 @@ jobs:
           fetch-depth: 0
           path: styio-ext-vsc
 
-      - name: Checkout styio-nightly
-        uses: actions/checkout@v5
-        with:
-          repository: Unka-Malloc/styio-nightly
-          ref: ${{ env.STYIO_CI_REF }}
-          path: styio-nightly
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
-          python-version: '3.13.5'
+          python-version-file: styio-ext-vsc/.python-version
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '24.15.0'
+          node-version-file: styio-ext-vsc/.nvmrc
           cache: npm
           cache-dependency-path: styio-ext-vsc/package-lock.json
+
+      - name: Read language server pin
+        id: lspd
+        working-directory: styio-ext-vsc
+        shell: bash
+        run: node scripts/lspd-pin.js >> "$GITHUB_OUTPUT"
+
+      - name: Checkout language server dependency
+        uses: actions/checkout@v5
+        with:
+          repository: SymPolicy/Styio
+          ref: ${{ steps.lspd.outputs.ref }}
+          persist-credentials: false
+          path: styio-nightly
 
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1
@@ -174,6 +178,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npx vsce package --out dist/styio-language-support.vsix
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npm run test:lsp-wire
+          npm run test:e2e
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm run test:smoke

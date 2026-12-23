@@ -5,8 +5,11 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
 
 First-party editing support for **Styio** in Visual Studio Code. The extension
-supports `.styio` files and legacy `.syo` files with offline TextMate syntax
+supports `.styio` and `.io` files with offline TextMate syntax
 highlighting plus LSP-powered language features from `styio_lspd`.
+
+To keep highlighting legacy `.syo` files, add `"*.syo": "styio"` to
+`files.associations`. This does not change file watching or module resolution.
 
 ## Features
 
@@ -19,8 +22,8 @@ arrows, ranges, fallback operators, and Styio punctuation.
 
 ### Language Server Features
 
-When `styio_lspd` is discoverable, the extension starts one language server per
-workspace folder and enables:
+In a trusted workspace, the extension starts one available `styio_lspd` per
+enabled workspace folder and provides:
 
 - diagnostics
 - completion
@@ -32,7 +35,9 @@ workspace folder and enables:
 - semantic tokens
 
 The VS Code extension does not invent compiler facts. Semantic behavior comes
-from `styio_lspd`.
+from `styio_lspd`. For imports across both suffixes, use a language server
+that supports both. Restricted Mode provides highlighting without starting
+the server.
 
 ### Snippets And Editor Behavior
 
@@ -74,6 +79,9 @@ actionable error with a **Styio: Select Language Server** option.
 | `styio.server.arguments` | Resource | `string[]` | `[]`    | Extra arguments passed to `styio_lspd`.           |
 | `styio.trace.server`     | Resource | `string`   | `"off"` | LSP trace level: `off`, `messages`, or `verbose`. |
 
+Changing a server setting restarts only the affected folders. Trace settings
+apply to the current connection without restarting it.
+
 ## Commands
 
 | Command ID                    | Command Palette title          | Description                                 |
@@ -84,7 +92,7 @@ actionable error with a **Styio: Select Language Server** option.
 
 ## Verification
 
-To check syntax highlighting, open a `.styio` file and verify comments, strings,
+To check syntax highlighting, open a `.styio` or `.io` file and verify comments, strings,
 imports, functions, resources, and operators receive distinct theme scopes.
 
 To check LSP startup:
@@ -102,7 +110,7 @@ For local release validation from this repository:
 npm ci
 npm run check
 npm run release:preflight
-STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:lsp-wire
+STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:e2e
 npm run package:vsix
 STYIO_LSPD_PATH=/path/to/styio_lspd npm run test:smoke
 ```
@@ -111,7 +119,7 @@ On Windows PowerShell:
 
 ```powershell
 $env:STYIO_LSPD_PATH = 'C:\path\to\styio_lspd.exe'
-npm run test:lsp-wire
+npm run test:e2e
 npm run package:vsix
 npm run test:smoke
 ```
